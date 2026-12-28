@@ -1,145 +1,191 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GTA Brunei Misi</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>GTA Brunei 3D</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.158.0/three.min.js"></script>
 <style>
-body{margin:0;background:#111;color:#fff;font-family:Arial;text-align:center}
-canvas{display:block;margin:auto;max-width:100vw;background:#4a9e57}
-button{font-size:22px;padding:12px 18px;margin:4px}
+body{margin:0;background:#000;color:#fff;font-family:Arial;text-align:center;overflow:hidden}
+#game{position:relative;width:100vw;height:62vh}
+canvas{display:block}
+#hud{position:absolute;top:6px;left:0;right:0;font-weight:bold;text-shadow:2px 2px #000;z-index:5}
+#misi{color:#ffe66d}
+#dash{position:absolute;left:0;right:0;bottom:0;height:110px;z-index:4;
+background:linear-gradient(#444,#111);border-top:6px solid #222;
+display:flex;align-items:center;justify-content:center;gap:30px}
+#wheel{width:105px;height:105px;border:13px solid #111;border-radius:50%;
+background:radial-gradient(circle,#555 0 20%,transparent 21%);position:relative}
+#wheel:before{content:"";position:absolute;left:50%;top:0;width:11px;height:100%;background:#111;transform:translateX(-50%)}
+#wheel:after{content:"";position:absolute;top:50%;left:0;height:11px;width:100%;background:#111;transform:translateY(-50%)}
+#speed{font-size:30px;font-weight:bold;color:#7CFC00}
+#controls{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#111}
+.steer{width:82px;height:82px;font-size:38px;border-radius:18px;border:0;background:#374151;color:#fff;margin:4px}
+.ab{display:flex;flex-direction:column;gap:8px}
+.btnAB{width:70px;height:70px;font-size:30px;font-weight:bold;border-radius:50%;border:0;color:#fff}
+#A{background:#22c55e}#B{background:#ef4444}
 </style>
 </head>
 <body>
-<h3>🇧🇳 GTA Brunei <span id="info"></span></h3>
-<div id="misi" style="font-weight:bold;color:#ffe66d"></div>
-<canvas id="c" width="900" height="550"></canvas>
-<div>
-<button ontouchstart="k.ArrowUp=1" ontouchend="k.ArrowUp=0">⬆️</button><br>
-<button ontouchstart="k.ArrowLeft=1" ontouchend="k.ArrowLeft=0">⬅️</button>
-<button ontouchstart="k.ArrowDown=1" ontouchend="k.ArrowDown=0">⬇️</button>
-<button ontouchstart="k.ArrowRight=1" ontouchend="k.ArrowRight=0">➡️</button>
+<div id="game">
+<div id="hud">🇧🇳 GTA Brunei 3D <span id="info"></span><br><span id="misi"></span></div>
+<div id="dash"><div id="wheel"></div><div id="speed">0 km/h</div></div>
 </div>
+<div id="controls">
+<div><button class="steer" id="left">◀</button><button class="steer" id="right">▶</button></div>
+<div class="ab"><button class="btnAB" id="A">A</button><button class="btnAB" id="B">B</button></div>
+</div>
+
 <script>
-const cv=document.getElementById('c'),x=cv.getContext('2d');
-const W=2600,H=1400;
-let k={},car={x:1650,y:650,a:0,s:0},cop={x:1450,y:650,a:0};
-let wanted=1,score=0,duit=0,masa=0,ambil=false,from=null,to=null,bayaran=0;
+let btnA=0,btnB=0,steerL=0,steerR=0,k={};
 addEventListener('keydown',e=>k[e.key]=1);
 addEventListener('keyup',e=>k[e.key]=0);
+function hold(id,set){
+ let el=document.getElementById(id);
+ el.addEventListener('touchstart',e=>{set(1);e.preventDefault();},{passive:false});
+ el.addEventListener('touchend',e=>{set(0);e.preventDefault();},{passive:false});
+ el.addEventListener('mousedown',()=>set(1));
+ el.addEventListener('mouseup',()=>set(0));
+}
+hold('A',v=>btnA=v);hold('B',v=>btnB=v);
+hold('left',v=>steerL=v);hold('right',v=>steerR=v);
+
+// tempat Brunei, koordinat map lama tukar ke 3D
 const places=[
-[180,620,170,80,'KUALA BELAIT','#d8b8a8'],
-[430,650,140,70,'SERIA','#c8c8c8'],
-[760,620,150,75,'TUTONG','#a8d8a8'],
-[1180,560,160,75,'JERUDONG','#d8a8a8'],
-[1420,620,140,70,'GADONG','#b8c8d8'],
-[1650,560,170,80,'BANDAR','#fff2b8'],
-[1650,760,150,65,'YAYASAN','#c9a86a'],
-[1900,500,140,70,'MUARA','#a8e0e8'],
-[2280,650,160,80,'BANGAR TEMBURONG','#b8e8b8']
-];
-const center=p=>[p[0]+p[2]/2,p[1]+p[3]/2];
+[265,660,'KUALA BELAIT'],[500,685,'SERIA'],[835,657,'TUTONG'],
+[1260,597,'JERUDONG'],[1490,655,'GADONG'],[1735,600,'BANDAR'],
+[1725,792,'YAYASAN'],[1970,535,'MUARA'],[2360,690,'BANGAR TEMBURONG']
+].map(p=>({name:p[2],x:(p[0]-1650)/9,z:(p[1]-650)/9}));
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,60,260);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/(innerHeight*.62),.1,600);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight*.62);
+document.getElementById('game').prepend(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x3a7d44,1.1));
+let sun=new THREE.DirectionalLight(0xffffff,1.4);
+sun.position.set(50,80,30);scene.add(sun);
+
+// tanah dan laut
+let ground=new THREE.Mesh(new THREE.PlaneGeometry(340,220),
+new THREE.MeshLambertMaterial({color:0x4a9e57}));
+ground.rotation.x=-Math.PI/2;scene.add(ground);
+let sea=new THREE.Mesh(new THREE.PlaneGeometry(340,55),
+new THREE.MeshLambertMaterial({color:0x2a7fbf}));
+sea.rotation.x=-Math.PI/2;sea.position.set(0,.02,-72);scene.add(sea);
+
+function road(x,z,w,l,rot){
+ let r=new THREE.Mesh(new THREE.PlaneGeometry(w,l),
+ new THREE.MeshLambertMaterial({color:0x333333}));
+ r.rotation.x=-Math.PI/2;r.rotation.z=rot||0;r.position.set(x,.03,z);scene.add(r);
+}
+road(-20,0,300,9,Math.PI/2-.03); // lebuhraya utama
+road(9,25,9,110,0);              // Jambatan RIPAS
+road(55,4,75,7,Math.PI/2);       // jambatan ke Temburong
+road(36,-12,9,60,.5);            // ke Muara
+
+function label(text){
+ let c=document.createElement('canvas');c.width=512;c.height=128;
+ let g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,512,128);
+ g.fillStyle='#111';g.font='bold 44px Arial';g.textAlign='center';
+ g.fillText(text,256,80);
+ return new THREE.CanvasTexture(c);
+}
+places.forEach(p=>{
+ for(let i=0;i<14;i++){
+  let h=4+Math.random()*14;
+  let b=new THREE.Mesh(new THREE.BoxGeometry(4+Math.random()*4,h,4+Math.random()*4),
+  new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(Math.random(),.35,.65)}));
+  b.position.set(p.x+(Math.random()-.5)*24,h/2,p.z+(Math.random()-.5)*18);
+  if(Math.abs(b.position.z)<7)b.position.z+=12;
+  scene.add(b);
+ }
+ let sign=new THREE.Mesh(new THREE.PlaneGeometry(18,4.5),
+ new THREE.MeshBasicMaterial({map:label(p.name),side:THREE.DoubleSide}));
+ sign.position.set(p.x,9,p.z-9);scene.add(sign);
+});
+
+// polis 3D
+let cop=new THREE.Group();
+let copBody=new THREE.Mesh(new THREE.BoxGeometry(2,.7,4.4),
+new THREE.MeshLambertMaterial({color:0x2244ff}));
+copBody.position.y=.6;cop.add(copBody);
+let copTop=new THREE.Mesh(new THREE.BoxGeometry(1.7,.6,2),
+new THREE.MeshLambertMaterial({color:0xffffff}));
+copTop.position.y=1.2;cop.add(copTop);
+scene.add(cop);
+
+// marker misi, tiang cahaya kuning
+let marker=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,35,20,1,true),
+new THREE.MeshBasicMaterial({color:0xffe600,transparent:true,opacity:.45,side:THREE.DoubleSide}));
+marker.position.y=17;scene.add(marker);
+
+let car={x:0,z:0,a:Math.PI/2,s:0}; // start Bandar, menghadap jalan
+cop.position.set(-18,0,0);
+let wanted=1,duit=0,masa=0,ambil=false,from,to,bayaran,score=0;
 function misiBaru(){
- do{
-  from=places[Math.floor(Math.random()*places.length)];
-  to=places[Math.floor(Math.random()*places.length)];
- }while(from===to);
- let a=center(from),b=center(to);
- let jarak=Math.hypot(a[0]-b[0],a[1]-b[1]);
- bayaran=Math.round(jarak/2);
- masa=Math.round(jarak/9)+25;
- ambil=false;
+ do{from=places[Math.floor(Math.random()*places.length)];
+ to=places[Math.floor(Math.random()*places.length)];}while(from===to);
+ let d=Math.hypot(from.x-to.x,from.z-to.z);
+ bayaran=Math.round(d*8);masa=Math.round(d*1.2)+25;ambil=false;
 }
 misiBaru();
 setInterval(()=>{if(masa>0)masa--;},1000);
-function road(x1,y1,x2,y2,w,label){
- x.strokeStyle='#333';x.lineWidth=w;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();
- x.strokeStyle='#fff';x.lineWidth=2;x.setLineDash([22,16]);
- x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.setLineDash([]);
- if(label){x.fillStyle='#fff';x.font='bold 16px Arial';x.textAlign='center';
- x.fillText(label,(x1+x2)/2,(y1+y2)/2-18);}
-}
-function drawCar(c,color,label){
- x.save();x.translate(c.x,c.y);x.rotate(c.a);
- x.fillStyle=color;x.fillRect(-24,-12,48,24);
- x.fillStyle='#222';x.fillRect(-9,-10,18,20);
- x.fillStyle='#000';[[-17,-14],[11,-14],[-17,10],[11,10]].forEach(p=>x.fillRect(p[0],p[1],11,5));
- x.restore();
- x.fillStyle='#fff';x.font='bold 13px Arial';x.textAlign='center';
- x.fillText(label,c.x,c.y-20);
-}
+
 function loop(){
- if(k.ArrowUp||k.w)car.s+=.18;
- if(k.ArrowDown||k.s)car.s-=.13;
- if(k.ArrowLeft||k.a)car.a-=.05*Math.sign(car.s||1);
- if(k.ArrowRight||k.d)car.a+=.05*Math.sign(car.s||1);
- car.s*=.965;
- car.x+=Math.cos(car.a)*car.s;car.y+=Math.sin(car.a)*car.s;
- car.x=Math.max(30,Math.min(W-30,car.x));
- car.y=Math.max(30,Math.min(H-30,car.y));
- cop.a=Math.atan2(car.y-cop.y,car.x-cop.x);
- cop.x+=Math.cos(cop.a)*(1.7+wanted*.3);
- cop.y+=Math.sin(cop.a)*(1.7+wanted*.3);
+ if(btnA||k.ArrowUp||k.w)car.s+=.012;
+ if(btnB||k.ArrowDown||k.s)car.s-=.009;
+ let steer=0;
+ if(steerL||k.ArrowLeft||k.a)steer=1;
+ if(steerR||k.ArrowRight||k.d)steer=-1;
+ if(Math.abs(car.s)>.02)car.a+=steer*.035*Math.sign(car.s);
+ car.s*=.97;
+ car.x+=Math.sin(car.a)*car.s;
+ car.z+=Math.cos(car.a)*car.s;
+ car.x=Math.max(-155,Math.min(115,car.x));
+ car.z=Math.max(-65,Math.min(75,car.z));
+
+ document.getElementById('wheel').style.transform=
+ 'rotate('+(-steer*70)+'deg)';
+ document.getElementById('speed').textContent=
+ Math.abs(Math.round(car.s*90))+' km/h';
+
+ // kamera dalam kereta, tempat driver
+ camera.position.set(car.x-Math.cos(car.a)*.45,1.55,car.z+Math.sin(car.a)*.45);
+ camera.lookAt(car.x+Math.sin(car.a)*20,1.25,car.z+Math.cos(car.a)*20);
+
+ // polis kejar
+ let dx=car.x-cop.position.x,dz=car.z-cop.position.z;
+ let dist=Math.hypot(dx,dz),cs=.16+wanted*.025;
+ cop.position.x+=dx/dist*cs;cop.position.z+=dz/dist*cs;
+ cop.rotation.y=Math.atan2(dx,dz);
  score++;if(score%700==0&&wanted<5)wanted++;
- let target=ambil?to:from,tc=center(target);
- let jarakTarget=Math.round(Math.hypot(car.x-tc[0],car.y-tc[1])/10);
+ if(dist<3){
+  alert('Kena tangkap polis! Duit kena rampas separuh.');
+  duit=Math.floor(duit/2);car={x:0,z:0,a:Math.PI/2,s:0};
+  cop.position.set(-18,0,0);wanted=1;score=0;misiBaru();
+ }
+
+ let target=ambil?to:from;
+ marker.position.x=target.x;marker.position.z=target.z;
+ marker.material.color.set(ambil?0x00ff66:0xffe600);
+ let jarak=Math.round(Math.hypot(car.x-target.x,car.z-target.z)*10);
  if(masa<=0){alert('Masa habis! Misi gagal.');misiBaru();}
- if(Math.hypot(car.x-tc[0],car.y-tc[1])<70){
-  if(!ambil){ambil=true;masa+=20;alert('Barang sudah ambil di '+from[4]+'! Hantar ke '+to[4]);}
+ if(Math.hypot(car.x-target.x,car.z-target.z)<6){
+  if(!ambil){ambil=true;masa+=20;alert('Barang ambil di '+from.name+'! Hantar ke '+to.name);}
   else{duit+=bayaran;alert('Misi siap! Dapat $'+bayaran+' Duit: $'+duit);misiBaru();}
  }
- let near='Jalan Raya',best=9999;
- places.forEach(p=>{let c=center(p),d=Math.hypot(car.x-c[0],car.y-c[1]);
- if(d<best){best=d;near=p[4];}});
- document.getElementById('info').textContent='⭐'.repeat(wanted)+' | 📍 '+near+' | 💵 $'+duit;
- document.getElementById('misi').textContent=(ambil?'📦 Hantar ke ':'📦 Ambil barang di ')+target[4]+' | '+jarakTarget+'m | ⏰ '+masa+'s | Bayaran $'+bayaran;
- let camX=Math.max(0,Math.min(W-cv.width,car.x-cv.width/2));
- let camY=Math.max(0,Math.min(H-cv.height,car.y-cv.height/2));
- x.save();x.translate(-camX,-camY);
- x.fillStyle='#4a9e57';x.fillRect(0,0,W,H);
- x.fillStyle='#2a7fbf';x.fillRect(0,0,W,360);
- x.fillStyle='#fff';x.font='bold 28px Arial';x.textAlign='left';
- x.fillText('🌊 LAUT CHINA SELATAN',80,90);
- x.fillStyle='#2a7fbf';x.fillRect(1980,360,300,650);
- x.fillStyle='#fff';x.fillText('TELUK BRUNEI',2010,520);
- x.fillStyle='#2a7fbf';x.fillRect(1500,850,500,90);
- x.fillStyle='#fff';x.font='bold 20px Arial';
- x.fillText('SUNGAI BRUNEI / KAMPONG AYER',1520,970);
- road(120,700,2050,650,60,'LEBUHRAYA MUARA - TUTONG');
- road(1735,650,1970,535,50);
- road(1735,650,1735,1100,55,'JAMBATAN RIPAS');
- road(1850,700,2280,690,42,'JAMBATAN SULTAN HAJI OMAR ALI SAIFUDDIEN');
- road(1260,600,1260,950,45);
- road(835,660,835,1000,45);
- places.forEach(p=>{
-  x.fillStyle=p[5];x.fillRect(p[0],p[1],p[2],p[3]);
-  x.strokeStyle=(p===target)?(ambil?'#00ff66':'#ffe600'):'#555';
-  x.lineWidth=(p===target)?8:2;x.strokeRect(p[0],p[1],p[2],p[3]);
-  x.fillStyle='#222';x.font='bold 15px Arial';x.textAlign='center';
-  x.fillText(p[4],p[0]+p[2]/2,p[1]+p[3]/2+5);
- });
- let lompat=Math.sin(Date.now()/200)*10;
- x.font='42px Arial';x.textAlign='center';
- x.fillText(ambil?'🏁':'📦',tc[0],tc[1]-55+lompat);
- drawCar(car,'red','KAU');
- drawCar(cop,'blue','POLIS');
- let ang=Math.atan2(tc[1]-car.y,tc[0]-car.x);
- x.save();x.translate(car.x,car.y-45);x.rotate(ang);
- x.fillStyle='#ffe600';x.beginPath();
- x.moveTo(22,0);x.lineTo(-10,-10);x.lineTo(-10,10);x.closePath();x.fill();
- x.restore();
- x.restore();
- x.fillStyle='rgba(0,0,0,.55)';x.fillRect(cv.width-190,10,180,100);
- x.fillStyle='yellow';x.fillRect(cv.width-190+tc[0]/W*180,10+tc[1]/H*100,7,7);
- x.fillStyle='red';x.fillRect(cv.width-190+car.x/W*180,10+car.y/H*100,6,6);
- x.fillStyle='cyan';x.fillRect(cv.width-190+cop.x/W*180,10+cop.y/H*100,6,6);
- x.fillStyle='#fff';x.font='11px Arial';x.textAlign='left';
- x.fillText('MAP BRUNEI',cv.width-182,24);
- if(Math.hypot(car.x-cop.x,car.y-cop.y)<38){
-  alert('Kena tangkap polis di '+near+'! Duit kena rampas separuh.');
-  duit=Math.floor(duit/2);
-  car={x:1650,y:650,a:0,s:0};cop={x:1450,y:650,a:0};wanted=1;score=0;
-  misiBaru();
- }
+ let near='Jalan Raya',best=999;
+ places.forEach(p=>{let d=Math.hypot(car.x-p.x,car.z-p.z);
+ if(d<best){best=d;near=p.name;}});
+ document.getElementById('info').textContent=
+ '⭐'.repeat(wanted)+' | 📍 '+near+' | 💵 $'+duit;
+ document.getElementById('misi').textContent=
+ (ambil?'📦 Hantar ke ':'📦 Ambil di ')+target.name+
+ ' | '+jarak+'m | ⏰ '+masa+'s | $'+bayaran;
+
+ renderer.render(scene,camera);
  requestAnimationFrame(loop);
 }
 loop();
